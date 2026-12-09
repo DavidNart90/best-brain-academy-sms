@@ -22,10 +22,10 @@ export default async function ChangePasswordPage() {
           <KeyRound size={19} strokeWidth={1.8} aria-hidden="true" />
         </span>
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-          First sign-in
+          Temporary password
         </p>
         <h1 className="text-2xl font-bold tracking-[-0.025em]">
-          Make this account yours
+          Set a new password
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">
           Replace the temporary password before opening the school workspace.

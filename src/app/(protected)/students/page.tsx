@@ -4,6 +4,7 @@ import {
   FileDown,
   FileSpreadsheet,
   Plus,
+  Printer,
   Upload,
   UserRoundPlus,
 } from "lucide-react";
@@ -13,51 +14,18 @@ import {
   PageState,
   PermissionDenied,
 } from "@/components/data-display/page-state";
-import { StatusBadge } from "@/components/data-display/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { StudentDirectoryTable } from "@/features/students/components/student-directory-table";
 import { StudentFilters } from "@/features/students/components/student-filters";
 import { StudentImportDialog } from "@/features/students/components/student-import-dialog";
-import { StudentExitAction } from "@/features/students/components/student-exit-action";
+import { studentListHref } from "@/features/students/student-list-query";
 import {
   getStudentPage,
   getStudentReferenceData,
 } from "@/features/students/server/queries";
 import { requirePermission } from "@/lib/auth/access";
 import { hasPermission } from "@/lib/permissions/contracts";
-
-const statusLabels = {
-  active: "Active",
-  inactive: "Inactive",
-  graduated: "Graduated",
-  withdrawn: "Withdrawn",
-} as const;
-
-function queryHref(
-  query: Awaited<ReturnType<typeof getStudentPage>>["query"],
-  page?: number,
-) {
-  const params = new URLSearchParams();
-  if (query.q) params.set("q", query.q);
-  if (query.status !== "active") params.set("status", query.status);
-  if (query.gender !== "all") params.set("gender", query.gender);
-  if (query.classId) params.set("classId", String(query.classId));
-  if (query.academicYearId)
-    params.set("academicYearId", String(query.academicYearId));
-  if (query.sort !== "name") params.set("sort", query.sort);
-  if (query.direction !== "asc") params.set("direction", query.direction);
-  if (page && page > 1) params.set("page", String(page));
-  const suffix = params.toString();
-  return suffix ? `/students?${suffix}` : "/students";
-}
 
 function DisabledAction({ children }: { children: React.ReactNode }) {
   return (
@@ -87,10 +55,12 @@ export default async function StudentsPage({
   const notice = Array.isArray(rawQuery.notice)
     ? rawQuery.notice[0]
     : rawQuery.notice;
-  const exportHref = queryHref(result.query).replace(
-    "/students",
-    "/api/students/export",
-  );
+  const exportHref = studentListHref(result.query, {
+    pathname: "/api/students/export",
+  });
+  const printHref = studentListHref(result.query, {
+    pathname: "/students/print",
+  });
 
   return (
     <>
@@ -188,6 +158,13 @@ export default async function StudentsPage({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                {result.total > 0 && (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={printHref}>
+                      <Printer /> Print sorted table
+                    </Link>
+                  </Button>
+                )}
                 {canImport && (
                   <>
                     <Button asChild variant="outline" size="sm">
@@ -207,7 +184,11 @@ export default async function StudentsPage({
                 )}
               </div>
             </div>
-            <StudentFilters initial={result.query} reference={reference} />
+            <StudentFilters
+              initial={result.query}
+              reference={reference}
+              multipleClasses
+            />
           </div>
 
           {result.rows.length === 0 ? (
@@ -219,88 +200,17 @@ export default async function StudentsPage({
             </div>
           ) : (
             <>
-              <div
-                className="table-scroll"
-                tabIndex={0}
-                role="region"
-                aria-label="Student directory table"
-              >
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/70 hover:bg-muted/70">
-                      <TableHead className="px-5">Student</TableHead>
-                      <TableHead>Admission no.</TableHead>
-                      <TableHead>Class</TableHead>
-                      <TableHead>Academic period</TableHead>
-                      <TableHead>Student location</TableHead>
-                      <TableHead>Guardian</TableHead>
-                      <TableHead>Status</TableHead>
-                      {canManageLifecycle && (
-                        <TableHead className="pr-5 text-right">
-                          Actions
-                        </TableHead>
-                      )}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {result.rows.map((student) => (
-                      <TableRow key={student.id}>
-                        <TableCell className="px-5 py-4">
-                          <Link
-                            className="font-semibold hover:text-primary hover:underline"
-                            href={`/students/${student.id}`}
-                          >
-                            {student.fullName}
-                          </Link>
-                          <p className="mt-0.5 text-xs capitalize text-muted-foreground">
-                            {student.gender}
-                          </p>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {student.admissionNumber}
-                        </TableCell>
-                        <TableCell>{student.className}</TableCell>
-                        <TableCell>
-                          <p>{student.academicYearName}</p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {student.academicTermName}
-                          </p>
-                        </TableCell>
-                        <TableCell>{student.schoolLocationName}</TableCell>
-                        <TableCell>
-                          <p>{student.guardianName}</p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {student.guardianPhone}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={statusLabels[student.status]} />
-                        </TableCell>
-                        {canManageLifecycle && (
-                          <TableCell className="pr-5 text-right">
-                            {student.status === "active" ? (
-                              <StudentExitAction
-                                studentId={student.id}
-                                studentName={student.fullName}
-                                admissionNumber={student.admissionNumber}
-                              />
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+              <StudentDirectoryTable
+                rows={result.rows}
+                canManageLifecycle={canManageLifecycle}
+              />
               <DataTablePagination
                 page={result.page}
                 pageCount={pageCount}
                 pageSize={result.pageSize}
                 total={result.total}
                 itemLabel={result.total === 1 ? "student" : "students"}
-                hrefForPage={(page) => queryHref(result.query, page)}
+                hrefForPage={(page) => studentListHref(result.query, { page })}
               />
             </>
           )}

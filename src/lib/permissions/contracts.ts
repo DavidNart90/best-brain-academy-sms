@@ -63,7 +63,9 @@ export function hasPermission(
   permission: Permission,
 ) {
   return (
-    context?.status === "active" && context.permissions.includes(permission)
+    context?.status === "active" &&
+    !context.mustChangePassword &&
+    context.permissions.includes(permission)
   );
 }
 

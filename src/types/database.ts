@@ -3829,6 +3829,10 @@ export type Database = {
       };
     };
     Functions: {
+      authorize_staff_password_reset: {
+        Args: { p_confirmed_email: string; p_target_id: string };
+        Returns: string;
+      };
       approve_term_rate_configuration: {
         Args: { target_academic_term_id: number; target_domain: string };
         Returns: Json;

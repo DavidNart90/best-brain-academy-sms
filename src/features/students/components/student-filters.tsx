@@ -2,31 +2,35 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Popover } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import type { StudentListQuery } from "../schemas";
 import type { StudentReferenceData } from "../types";
 
 export function StudentFilters({
   initial,
   reference,
+  multipleClasses = false,
 }: {
   initial: StudentListQuery;
   reference: StudentReferenceData;
+  multipleClasses?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [query, setQuery] = useState(initial.q);
   const [status, setStatus] = useState(initial.status);
   const [gender, setGender] = useState(initial.gender);
-  const [classId, setClassId] = useState(
-    initial.classId ? String(initial.classId) : "all",
-  );
+  const [classIds, setClassIds] = useState(initial.classIds);
   const [yearId, setYearId] = useState(
     initial.academicYearId ? String(initial.academicYearId) : "all",
   );
-  const [sort, setSort] = useState(initial.sort);
+  const [sortOption, setSortOption] = useState(
+    `${initial.sort}:${initial.direction}`,
+  );
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -37,12 +41,12 @@ export function StudentFilters({
     else params.delete("status");
     if (gender !== "all") params.set("gender", gender);
     else params.delete("gender");
-    if (classId !== "all") params.set("classId", classId);
-    else params.delete("classId");
+    for (const classId of classIds) params.append("classId", String(classId));
     if (yearId !== "all") params.set("academicYearId", yearId);
     else params.delete("academicYearId");
+    const [sort = "name", direction = "asc"] = sortOption.split(":");
     if (sort !== "name") params.set("sort", sort);
-    else params.delete("sort");
+    if (direction !== "asc") params.set("direction", direction);
     params.delete("page");
     params.delete("notice");
     const nextHref = params.size ? `${pathname}?${params}` : pathname;
@@ -50,15 +54,15 @@ export function StudentFilters({
     if (nextHref === currentHref) return;
     const timeout = window.setTimeout(() => router.replace(nextHref), 350);
     return () => window.clearTimeout(timeout);
-  }, [classId, gender, pathname, query, router, sort, status, yearId]);
+  }, [classIds, gender, pathname, query, router, sortOption, status, yearId]);
 
   const hasFilters =
     query ||
     status !== "active" ||
     gender !== "all" ||
-    classId !== "all" ||
+    classIds.length > 0 ||
     yearId !== "all" ||
-    sort !== "name";
+    sortOption !== "name:asc";
   return (
     <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1fr)_repeat(5,minmax(8rem,auto))]">
       <div className="field sm:col-span-2 lg:col-span-1">
@@ -100,19 +104,29 @@ export function StudentFilters({
           { value: "male", label: "Male" },
         ]}
       />
-      <FilterSelect
-        id="student-class-filter"
-        label="Class"
-        value={classId}
-        onChange={setClassId}
-        options={[
-          { value: "all", label: "All classes" },
-          ...reference.classes.map((item) => ({
-            value: String(item.id),
-            label: item.name,
-          })),
-        ]}
-      />
+      {multipleClasses ? (
+        <ClassMultiSelect
+          classes={reference.classes}
+          selectedIds={classIds}
+          onChange={setClassIds}
+        />
+      ) : (
+        <FilterSelect
+          id="student-class-filter"
+          label="Class"
+          value={classIds[0] ? String(classIds[0]) : "all"}
+          onChange={(value) =>
+            setClassIds(value === "all" ? [] : [Number(value)])
+          }
+          options={[
+            { value: "all", label: "All classes" },
+            ...reference.classes.map((item) => ({
+              value: String(item.id),
+              label: item.name,
+            })),
+          ]}
+        />
+      )}
       <FilterSelect
         id="student-year-filter"
         label="Academic year"
@@ -129,12 +143,15 @@ export function StudentFilters({
       <FilterSelect
         id="student-sort"
         label="Sort by"
-        value={sort}
-        onChange={setSort}
+        value={sortOption}
+        onChange={setSortOption}
         options={[
-          { value: "name", label: "Student name" },
-          { value: "admission", label: "Admission number" },
-          { value: "newest", label: "Newest admission" },
+          { value: "name:asc", label: "Student name A–Z" },
+          { value: "name:desc", label: "Student name Z–A" },
+          { value: "admission:asc", label: "Admission no. ascending" },
+          { value: "admission:desc", label: "Admission no. descending" },
+          { value: "newest:desc", label: "Newest admission first" },
+          { value: "newest:asc", label: "Oldest admission first" },
         ]}
       />
       <div className="flex items-end">
@@ -148,14 +165,116 @@ export function StudentFilters({
             setQuery("");
             setStatus("active");
             setGender("all");
-            setClassId("all");
+            setClassIds([]);
             setYearId("all");
-            setSort("name");
+            setSortOption("name:asc");
           }}
         >
           <X />
         </Button>
       </div>
+    </div>
+  );
+}
+
+function ClassMultiSelect({
+  classes,
+  selectedIds,
+  onChange,
+}: {
+  classes: StudentReferenceData["classes"];
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  const selected = new Set(selectedIds);
+  const selectedLabel =
+    selectedIds.length === 0
+      ? "All classes"
+      : selectedIds.length === 1
+        ? (classes.find((item) => item.id === selectedIds[0])?.name ??
+          "1 class")
+        : `${selectedIds.length} classes`;
+
+  return (
+    <div className="field">
+      <span id="student-class-filter-label" className="field-label">
+        Classes
+      </span>
+      <Popover.Root>
+        <Popover.Trigger asChild>
+          <Button
+            id="student-class-filter"
+            type="button"
+            variant="outline"
+            className="h-10 w-full justify-between px-3 font-normal"
+            aria-labelledby="student-class-filter-label student-class-filter-value"
+          >
+            <span id="student-class-filter-value" className="truncate">
+              {selectedLabel}
+            </span>
+            <ChevronDown className="text-muted-foreground" />
+          </Button>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            align="start"
+            sideOffset={6}
+            className="z-50 w-[min(20rem,calc(100vw-2rem))] rounded-lg border bg-popover p-2 text-popover-foreground shadow-md outline-none"
+          >
+            <div className="flex items-center justify-between gap-3 border-b px-2 pb-2">
+              <p className="text-sm font-semibold">Select classes</p>
+              <button
+                type="button"
+                className="rounded-sm px-2 py-1 text-xs font-medium text-primary outline-none hover:bg-brand-subtle focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => onChange([])}
+                disabled={selectedIds.length === 0}
+              >
+                Clear
+              </button>
+            </div>
+            <div
+              className="mt-1 max-h-72 overflow-y-auto"
+              aria-label="Available classes"
+            >
+              {classes.map((schoolClass) => {
+                const checked = selected.has(schoolClass.id);
+                return (
+                  <label
+                    key={schoolClass.id}
+                    className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted"
+                  >
+                    <input
+                      type="checkbox"
+                      className="peer sr-only"
+                      checked={checked}
+                      onChange={() =>
+                        onChange(
+                          checked
+                            ? selectedIds.filter((id) => id !== schoolClass.id)
+                            : [...selectedIds, schoolClass.id],
+                        )
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-4 shrink-0 items-center justify-center rounded border peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2",
+                        checked
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-input bg-background",
+                      )}
+                    >
+                      {checked && <Check className="size-3" />}
+                    </span>
+                    <span>{schoolClass.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <Popover.Arrow className="fill-border" />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }

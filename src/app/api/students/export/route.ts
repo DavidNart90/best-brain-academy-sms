@@ -8,9 +8,13 @@ export async function GET(request: Request) {
   const access = await guardApiRequest("students.export", "data-export");
   if (!access.ok) return access.response;
   try {
-    const params = Object.fromEntries(
-      new URL(request.url).searchParams.entries(),
-    );
+    const searchParams = new URL(request.url).searchParams;
+    const params: Record<string, string | string[]> = {};
+    for (const key of new Set(searchParams.keys())) {
+      const values = searchParams.getAll(key);
+      const [first = "", ...remaining] = values;
+      params[key] = remaining.length === 0 ? first : values;
+    }
     const workbook = await buildStudentExport(
       await getStudentExportRows(params),
     );

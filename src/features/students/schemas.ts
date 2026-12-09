@@ -105,6 +105,21 @@ export const admissionNumberPattern = /^BBA-\d{3,36}$/;
 export const admissionNumberMessage =
   "Use BBA- followed by at least three digits, for example BBA-001.";
 
+const classIdsSchema = z.preprocess((value) => {
+  const values = Array.isArray(value)
+    ? value
+    : value === undefined || value === null || value === ""
+      ? []
+      : [value];
+  return [
+    ...new Set(
+      values
+        .map((item) => Number(item))
+        .filter((item) => Number.isSafeInteger(item) && item > 0),
+    ),
+  ].slice(0, 100);
+}, z.array(z.number().int().positive()).max(100));
+
 export const studentInputSchema = z
   .object({
     ...studentDetailsFields,
@@ -148,7 +163,7 @@ export const studentListQuerySchema = z.object({
   q: z.string().trim().max(80).catch(""),
   status: z.enum(["all", ...studentStatuses]).catch("active"),
   gender: z.enum(["all", ...studentGenders]).catch("all"),
-  classId: z.coerce.number().int().positive().optional().catch(undefined),
+  classIds: classIdsSchema.catch([]),
   academicYearId: z.coerce
     .number()
     .int()

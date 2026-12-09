@@ -58,7 +58,8 @@ function admissionHref(
   if (includeDefaults || query.status !== "all")
     params.set("status", query.status);
   if (query.gender !== "all") params.set("gender", query.gender);
-  if (query.classId) params.set("classId", String(query.classId));
+  for (const classId of query.classIds)
+    params.append("classId", String(classId));
   if (query.academicYearId)
     params.set("academicYearId", String(query.academicYearId));
   if (includeDefaults || query.sort !== "newest")

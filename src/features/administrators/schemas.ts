@@ -63,10 +63,16 @@ export const administratorEmailChangeSchema = z.object({
     .toLowerCase()
     .pipe(z.email("Enter a valid email address.")),
 });
-export const administratorAccountDeletionSchema = z.object({
+const administratorAccountConfirmationSchema = z.object({
   userId: z.uuid(),
-  confirmationEmail: z.string().trim().toLowerCase().pipe(z.email()),
+  confirmationEmail: z.string().trim().toLowerCase().max(254).pipe(z.email()),
 });
+export const administratorAccountDeletionSchema =
+  administratorAccountConfirmationSchema;
+export const administratorPasswordResetSchema =
+  administratorAccountConfirmationSchema.extend({
+    confirmed: z.literal(true),
+  });
 export const administratorImportModeSchema = z.enum(["preview", "confirm"]);
 
 export type AdministratorInvitation = z.infer<

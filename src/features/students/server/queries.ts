@@ -1,7 +1,10 @@
 import "server-only";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { studentListQuerySchema } from "../schemas";
+import {
+  normalizeStudentListQuery,
+  type StudentSearchParams,
+} from "../student-list-query";
 import type {
   StudentDirectoryRow,
   StudentPageResult,
@@ -13,10 +16,6 @@ const studentLoadError =
   "Student records could not be loaded. Try again or contact an administrator.";
 const directoryColumns =
   "id,admission_number,first_name,last_name,full_name,gender,admission_date,status,guardian_name,guardian_phone,academic_year_id,academic_year_name,academic_term_id,academic_term_name,class_id,class_name,school_location_id,school_location_name,has_disability,disability_details,religious_denomination,created_at";
-
-function firstQueryValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 function safeSearchTerm(value: string) {
   return value
@@ -100,20 +99,14 @@ export async function getStudentReferenceData(): Promise<StudentReferenceData> {
 }
 
 export async function getStudentPage(
-  rawQuery: Record<string, string | string[] | undefined>,
+  rawQuery: StudentSearchParams,
+  options: { mode?: "page" | "print" } = {},
 ): Promise<StudentPageResult> {
-  const query = studentListQuerySchema.parse({
-    q: firstQueryValue(rawQuery.q),
-    status: firstQueryValue(rawQuery.status),
-    gender: firstQueryValue(rawQuery.gender),
-    classId: firstQueryValue(rawQuery.classId),
-    academicYearId: firstQueryValue(rawQuery.academicYearId),
-    page: firstQueryValue(rawQuery.page),
-    sort: firstQueryValue(rawQuery.sort),
-    direction: firstQueryValue(rawQuery.direction),
-  });
-  const pageSize = 25;
-  const offset = (query.page - 1) * pageSize;
+  const query = normalizeStudentListQuery(rawQuery);
+  const isPrint = options.mode === "print";
+  const pageSize = isPrint ? 1000 : 25;
+  const page = isPrint ? 1 : query.page;
+  const offset = (page - 1) * pageSize;
   const supabase = await createServerSupabaseClient();
   let request = supabase
     .from("student_directory")
@@ -125,7 +118,8 @@ export async function getStudentPage(
     );
   if (query.status !== "all") request = request.eq("status", query.status);
   if (query.gender !== "all") request = request.eq("gender", query.gender);
-  if (query.classId) request = request.eq("class_id", query.classId);
+  if (query.classIds.length > 0)
+    request = request.in("class_id", query.classIds);
   if (query.academicYearId)
     request = request.eq("academic_year_id", query.academicYearId);
   const ascending = query.direction === "asc";
@@ -146,24 +140,15 @@ export async function getStudentPage(
     rows: (result.data as Array<Record<string, unknown>>).map(mapDirectoryRow),
     total: result.count ?? 0,
     allTotal: allCount.count ?? 0,
-    page: query.page,
+    page,
     pageSize,
     query,
+    truncated: isPrint && (result.count ?? 0) > pageSize,
   };
 }
 
-export async function getStudentExportRows(
-  rawQuery: Record<string, string | string[] | undefined>,
-) {
-  const query = studentListQuerySchema.parse({
-    q: firstQueryValue(rawQuery.q),
-    status: firstQueryValue(rawQuery.status),
-    gender: firstQueryValue(rawQuery.gender),
-    classId: firstQueryValue(rawQuery.classId),
-    academicYearId: firstQueryValue(rawQuery.academicYearId),
-    sort: firstQueryValue(rawQuery.sort),
-    direction: firstQueryValue(rawQuery.direction),
-  });
+export async function getStudentExportRows(rawQuery: StudentSearchParams) {
+  const query = normalizeStudentListQuery(rawQuery);
   const supabase = await createServerSupabaseClient();
   let request = supabase.from("student_directory").select(directoryColumns);
   const search = safeSearchTerm(query.q);
@@ -173,16 +158,43 @@ export async function getStudentExportRows(
     );
   if (query.status !== "all") request = request.eq("status", query.status);
   if (query.gender !== "all") request = request.eq("gender", query.gender);
-  if (query.classId) request = request.eq("class_id", query.classId);
+  if (query.classIds.length > 0)
+    request = request.in("class_id", query.classIds);
   if (query.academicYearId)
     request = request.eq("academic_year_id", query.academicYearId);
-  const result = await request
-    .order("last_name")
-    .order("first_name")
-    .order("id")
-    .limit(5000);
+  const ascending = query.direction === "asc";
+  if (query.sort === "admission")
+    request = request.order("admission_number", { ascending });
+  else if (query.sort === "newest")
+    request = request.order("created_at", { ascending });
+  else {
+    request = request.order("last_name", { ascending });
+    request = request.order("first_name", { ascending });
+  }
+  const result = await request.order("id", { ascending }).limit(5000);
   if (result.error) throw new Error(studentLoadError);
   return (result.data as Array<Record<string, unknown>>).map(mapDirectoryRow);
+}
+
+export async function getStudentReportIdentity() {
+  const supabase = await createServerSupabaseClient();
+  const result = await supabase
+    .from("school_settings")
+    .select("school_name,address,phone,email,motto,logo_path")
+    .eq("id", 1)
+    .single();
+  if (result.error)
+    throw new Error(
+      "School identity could not be loaded for this report. Try again or contact an administrator.",
+    );
+  return {
+    schoolName: result.data.school_name,
+    schoolAddress: result.data.address,
+    schoolPhone: result.data.phone,
+    schoolEmail: result.data.email,
+    schoolMotto: result.data.motto,
+    schoolLogoPath: result.data.logo_path,
+  };
 }
 
 export async function getStudentProfile(

@@ -49,6 +49,76 @@ test("failed, rate-limited and disabled sign-in produce safe errors", async ({
   }
 });
 
+test("Super Administrator-assisted password recovery starts at sign-in", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/login");
+  const forgot = page.getByRole("button", { name: "Forgot password?" });
+  await forgot.focus();
+  await page.keyboard.press("Enter");
+  const help = page.getByRole("dialog", { name: "Reset your password" });
+  await expect(help).toContainText("Super Administrator");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.screenshot({
+    path: `test-results/recovery-help-${test.info().project.name}.png`,
+  });
+  await page.keyboard.press("Escape");
+  await expect(forgot).toBeFocused();
+  expect(
+    (
+      await request.post("/api/administrators/reset-password", { data: {} })
+    ).status(),
+  ).toBe(401);
+
+  await login(page, "admin");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(
+    (
+      await page.request.post("/api/administrators/reset-password", {
+        data: {},
+      })
+    ).status(),
+  ).toBe(403);
+
+  await login(page);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/administrators");
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  const manage = page.getByRole("dialog", {
+    name: "Manage Recovery Test Staff",
+  });
+  const issue = manage.getByRole("button", {
+    name: "Issue temporary password",
+  });
+  await expect(issue).toBeDisabled();
+  await manage
+    .getByRole("checkbox", { name: /I verified the identity/ })
+    .check();
+  await issue.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: `test-results/recovery-admin-${test.info().project.name}.png`,
+  });
+  const issued = page.waitForResponse("**/api/administrators/reset-password");
+  await issue.click();
+  expect((await issued).headers()["cache-control"]).toContain("no-store");
+  await expect(manage.getByText(/Temporary password issued for/)).toBeVisible();
+  const temporaryPassword = await manage.locator("code").innerText();
+  await manage.getByRole("button", { name: "Hide password" }).click();
+  await expect(manage.locator("code")).toHaveCount(0);
+
+  await page.goto("/login");
+  await page.getByLabel("Email address").fill("recovery@example.invalid");
+  await page.getByLabel("Password", { exact: true }).fill(temporaryPassword);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/change-password$/);
+  await expect(
+    page.getByRole("heading", { name: "Set a new password" }),
+  ).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/change-password$/);
+});
+
 test("synthetic dashboard, filters, navigation, responsive layout and logout", async ({
   page,
 }) => {
