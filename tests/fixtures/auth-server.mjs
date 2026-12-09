@@ -5,6 +5,9 @@ import { randomUUID } from "node:crypto";
 
 const port = Number(process.env.SYNTHETIC_AUTH_PORT ?? 54329);
 const sessions = new Map();
+const recoveryAccountId = randomUUID();
+const recoveryEmail = "recovery@example.invalid";
+let recoveryPassword;
 const permissions = [
   "dashboard.read",
   "admissions.read",
@@ -42,6 +45,10 @@ const profiles = {
   },
   disabled: { role: "MANAGEMENT", permissions: [] },
   unassigned: { role: null, permissions: [] },
+  recovery: {
+    role: "ACCOUNTANT",
+    permissions: ["dashboard.read", "financials.read"],
+  },
 };
 const timestamp = "2026-09-01T11:15:19.000Z";
 const academicYears = [
@@ -205,12 +212,6 @@ const server = createServer(async (request, response) => {
     return json(response, 200, { service: "synthetic-auth-fixture-only" });
   if (url.pathname === "/auth/v1/token") {
     const data = JSON.parse(body || "{}");
-    console.error(
-      "DEBUG token request",
-      JSON.stringify(data),
-      "search",
-      url.search,
-    );
     if (url.searchParams.get("grant_type") === "refresh_token") {
       const previous = [...sessions.entries()].find(
         ([, entry]) => entry.refreshToken === data.refresh_token,
@@ -235,12 +236,16 @@ const server = createServer(async (request, response) => {
         code: "over_request_rate_limit",
         msg: "Too many requests",
       });
-    if (!profile || data.password !== "Synthetic-test-only-123!")
+    const isRecovery = actor === "recovery";
+    const expectedPassword = isRecovery
+      ? recoveryPassword
+      : "Synthetic-test-only-123!";
+    if (!profile || !expectedPassword || data.password !== expectedPassword)
       return json(response, 400, {
         code: "invalid_credentials",
         msg: "Invalid login credentials",
       });
-    const id = randomUUID();
+    const id = isRecovery ? recoveryAccountId : randomUUID();
     const sid = randomUUID();
     const payload = {
       sub: id,
@@ -259,6 +264,7 @@ const server = createServer(async (request, response) => {
       status: actor === "disabled" ? "disabled" : "active",
       roles: profile.role ? [profile.role] : [],
       permissions: profile.permissions,
+      mustChangePassword: isRecovery,
       refreshToken: randomUUID(),
     };
     sessions.set(accessToken, entry);
@@ -298,10 +304,38 @@ const server = createServer(async (request, response) => {
       id: session.id,
       displayName: session.displayName,
       status: session.status,
-      mustChangePassword: false,
+      mustChangePassword: session.mustChangePassword,
       roles: session.roles,
       permissions: session.permissions,
     });
+  if (url.pathname === "/rest/v1/rpc/get_administrator_directory") {
+    if (!session.permissions.includes("administrators.manage"))
+      return json(response, 403, { message: "Denied" });
+    return json(response, 200, [
+      {
+        user_id: recoveryAccountId,
+        display_name: "Recovery Test Staff",
+        email: recoveryEmail,
+        account_status: "active",
+        role_code: "ACCOUNTANT",
+        invitation_status: "provisioned",
+        total_count: 1,
+      },
+    ]);
+  }
+  if (url.pathname === "/functions/v1/administrator-provision") {
+    const input = JSON.parse(body || "{}");
+    if (
+      !session.permissions.includes("administrators.manage") ||
+      input.operation !== "reset_password" ||
+      input.userId !== recoveryAccountId ||
+      input.confirmationEmail !== recoveryEmail ||
+      input.confirmed !== true
+    )
+      return json(response, 403, { message: "Denied" });
+    recoveryPassword = `Synthetic-Aa1!${randomUUID()}`;
+    return json(response, 200, { temporaryPassword: recoveryPassword });
+  }
   if (url.pathname === "/rest/v1/rpc/set_current_academic_context") {
     if (!session.permissions.includes("settings.manage"))
       return json(response, 403, { code: "42501", message: "Denied" });

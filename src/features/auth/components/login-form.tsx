@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loginSchema, type LoginInput } from "@/features/auth/schemas";
+import { ForgotPasswordHelp } from "./forgot-password-help";
 
 type LoginResponse = { error?: string; next?: string };
 
@@ -85,7 +86,10 @@ export function LoginForm({ configured }: { configured: boolean }) {
         )}
       </div>
       <div className="field">
-        <Label htmlFor="password">Password</Label>
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <Label htmlFor="password">Password</Label>
+          <ForgotPasswordHelp />
+        </div>
         <div className="relative">
           <LockKeyhole
             className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -146,7 +150,7 @@ export function LoginForm({ configured }: { configured: boolean }) {
         )}
       </Button>
       <p className="text-center text-xs leading-5 text-muted-foreground">
-        Need access or help with your password? Contact the Super Administrator.
+        Need an account? Contact the Super Administrator.
       </p>
     </form>
   );

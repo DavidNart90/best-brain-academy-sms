@@ -41,6 +41,7 @@ export type StudentPageResult = {
   page: number;
   pageSize: number;
   query: StudentListQuery;
+  truncated: boolean;
 };
 
 export type StudentGuardian = {

@@ -16,6 +16,7 @@ import {
 import type { AdministratorDirectoryRow } from "../types";
 import { AdministratorDeleteSection } from "./administrator-delete-section";
 import { AdministratorEmailEditor } from "./administrator-email-editor";
+import { AdministratorPasswordReset } from "./administrator-password-reset";
 import {
   changeAdministratorEmail,
   changeAdministratorRole,
@@ -90,7 +91,7 @@ export function AdministratorAccessDialog({
             protected.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-5 px-6 py-5">
+        <div className="min-h-0 space-y-5 overflow-y-auto px-6 py-5">
           <AdministratorEmailEditor
             userId={account.userId}
             email={email}
@@ -164,6 +165,14 @@ export function AdministratorAccessDialog({
               I confirm this privileged access change for {savedEmail}.
             </span>
           </label>
+          {!isSelf && account.status === "active" && account.role && (
+            <AdministratorPasswordReset
+              key={savedEmail}
+              userId={account.userId}
+              email={savedEmail}
+              accessChangePending={pending}
+            />
+          )}
           {!isSelf && (
             <AdministratorDeleteSection
               account={{ ...account, email: savedEmail }}

@@ -93,7 +93,7 @@ export function PwaUpdateManager() {
   return (
     <aside
       aria-label="Application update available"
-      className="fixed inset-x-4 bottom-4 z-50 ml-auto max-w-md rounded-xl border border-border bg-card p-4 shadow-md sm:inset-x-auto sm:right-5"
+      className="fixed inset-x-4 bottom-4 z-50 ml-auto max-w-md rounded-xl border border-border bg-card p-4 shadow-md print:hidden sm:inset-x-auto sm:right-5"
     >
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-subtle text-primary">

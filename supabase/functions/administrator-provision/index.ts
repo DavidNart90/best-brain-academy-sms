@@ -22,6 +22,12 @@ type ChangeEmailRequest = {
   userId: string;
   email: string;
 };
+type ResetPasswordRequest = {
+  operation: "reset_password";
+  userId: string;
+  confirmationEmail: string;
+  confirmed: true;
+};
 type PreparedDeletion = {
   requestId: string;
   userId: string;
@@ -128,6 +134,22 @@ function isChangeEmailRequest(value: unknown): value is ChangeEmailRequest {
   );
 }
 
+function isResetPasswordRequest(value: unknown): value is ResetPasswordRequest {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (
+    row.operation === "reset_password" &&
+    row.confirmed === true &&
+    typeof row.userId === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      row.userId,
+    ) &&
+    typeof row.confirmationEmail === "string" &&
+    row.confirmationEmail.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.confirmationEmail)
+  );
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST")
     return json({ message: "Method not allowed." }, 405);
@@ -156,10 +178,10 @@ Deno.serve(async (request: Request) => {
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { error: identityError } = await caller.auth.getUser(
+  const { data: identity, error: identityError } = await caller.auth.getUser(
     authorization.slice(7),
   );
-  if (identityError)
+  if (identityError || !identity.user)
     return json({ message: "Your session could not be verified." }, 401);
 
   const rateLimit = await caller.rpc("consume_rate_limit", {
@@ -342,6 +364,42 @@ Deno.serve(async (request: Request) => {
       email: normalizedEmail,
       message: "Login email updated.",
     });
+  }
+
+  if (isResetPasswordRequest(payload)) {
+    const targetId = payload.userId.toLowerCase();
+    const email = payload.confirmationEmail.toLowerCase();
+    const authorized = await caller.rpc("authorize_staff_password_reset", {
+      p_target_id: targetId,
+      p_confirmed_email: email,
+    });
+    if (authorized.error)
+      return json(
+        { message: "Password recovery is temporarily unavailable." },
+        503,
+      );
+    if (typeof authorized.data !== "string")
+      return json({ message: "You cannot reset this account." }, 403);
+
+    const entropy = crypto.getRandomValues(new Uint8Array(18));
+    const temporaryPassword = `Aa1!${btoa(String.fromCharCode(...entropy))}`;
+    const updated = await admin.auth.admin.updateUserById(targetId, {
+      password: temporaryPassword,
+      app_metadata: {
+        school_password_reset: {
+          actorId: identity.user.id,
+          sessionId: authorized.data,
+          email,
+        },
+      },
+    });
+    if (updated.error || updated.data.user?.id !== targetId)
+      return json(
+        { message: "The temporary password could not be issued." },
+        409,
+      );
+
+    return json({ temporaryPassword });
   }
 
   const invitations = (payload as { invitations?: unknown })?.invitations;

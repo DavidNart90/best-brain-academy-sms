@@ -169,6 +169,11 @@
   margin: 10mm;
 }
 
+@page student-directory-report {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 @media print {
   .app-sidebar,
   .app-topbar,
@@ -248,6 +253,17 @@
   .class-roster-report th,
   .class-roster-report td {
     padding: 6px 5px;
+  }
+  .student-directory-report {
+    page: student-directory-report;
+  }
+  .student-directory-report table {
+    min-width: 0;
+    font-size: 9px;
+  }
+  .student-directory-report th,
+  .student-directory-report td {
+    padding: 5px 4px;
   }
   .fee-schedule {
     font-size: 10px;
